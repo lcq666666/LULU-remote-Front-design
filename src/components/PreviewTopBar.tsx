@@ -1,5 +1,5 @@
 import React from 'react';
-import { Monitor, Moon, Smartphone, Sun } from 'lucide-react';
+import { Inbox, Monitor, Moon, Smartphone, Sun } from 'lucide-react';
 import type { ThemeMode, ViewportMode } from '../types';
 
 interface PreviewTopBarProps {
@@ -7,6 +7,8 @@ interface PreviewTopBarProps {
   onViewportChange: (viewport: ViewportMode) => void;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
+  showEmptyDemo: boolean;
+  onToggleEmptyDemo: () => void;
 }
 
 export const PreviewTopBar: React.FC<PreviewTopBarProps> = ({
@@ -14,6 +16,8 @@ export const PreviewTopBar: React.FC<PreviewTopBarProps> = ({
   onViewportChange,
   theme,
   onThemeChange,
+  showEmptyDemo,
+  onToggleEmptyDemo,
 }) => {
   return (
     <header
@@ -24,7 +28,7 @@ export const PreviewTopBar: React.FC<PreviewTopBarProps> = ({
         <span>原型预览</span>
       </div>
 
-      <div className="flex items-center gap-3 overflow-x-auto">
+      <div className="flex items-center gap-2.5 overflow-x-auto">
         {/* Device Perspective Segmented Switch */}
         <div
           role="group"
@@ -97,9 +101,29 @@ export const PreviewTopBar: React.FC<PreviewTopBarProps> = ({
             <span>浅色模式</span>
           </button>
         </div>
+
+        <span
+          aria-hidden="true"
+          className="h-3.5 w-px bg-[#CBD5E1] dark:bg-[#30363D] shrink-0"
+        />
+
+        {/* Empty State Demo Toggle */}
+        <button
+          type="button"
+          onClick={onToggleEmptyDemo}
+          aria-pressed={showEmptyDemo}
+          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 h-[26px] text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            showEmptyDemo
+              ? 'border-[#2563EB]/50 bg-[#2563EB] text-white dark:border-[#3B82F6]/60 dark:bg-[#2A3F66] dark:text-[#F0F6FC]'
+              : 'border-[#CBD5E1] bg-[#E2E8F0]/60 text-[#475569] hover:text-[#0F172A] dark:border-[#30363D] dark:bg-[#161B22] dark:text-[#94A3B8] dark:hover:text-[#E6EDF3]'
+          }`}
+        >
+          <Inbox className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>切换空状态</span>
+        </button>
       </div>
 
-      <div className="hidden sm:block text-[11px] font-mono tabular-nums text-[#94A3B8] dark:text-[#64748B] whitespace-nowrap shrink-0">
+      <div className="hidden md:block text-[11px] font-mono tabular-nums text-[#94A3B8] dark:text-[#64748B] whitespace-nowrap shrink-0">
         {viewport === 'windows' ? 'Windows · Desktop' : 'Android · 390×844'}
       </div>
     </header>

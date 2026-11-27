@@ -1,13 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Check,
-  Copy,
   Loader2,
   MoreHorizontal,
   MoreVertical,
-  Power,
-  RefreshCw,
+  Pencil,
   Trash2,
+  Unplug,
 } from 'lucide-react';
 import type { RemoteDevice } from '../types';
 
@@ -16,10 +14,11 @@ interface DeviceCardProps {
   variant: 'desktop' | 'mobile';
   isConnecting: boolean;
   onEnterDesktop: (device: RemoteDevice) => void;
+  onStartPair: (device: RemoteDevice) => void;
   onDisconnect: (device: RemoteDevice) => void;
-  onToggleStatus: (deviceId: string) => void;
-  onPingDevice: (deviceId: string) => void;
+  onEditDevice: (device: RemoteDevice) => void;
   onRemoveDevice: (deviceId: string) => void;
+  onOpenMobileMenu?: (device: RemoteDevice) => void;
 }
 
 export const DeviceCard: React.FC<DeviceCardProps> = ({
@@ -27,13 +26,13 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
   variant,
   isConnecting,
   onEnterDesktop,
+  onStartPair,
   onDisconnect,
-  onToggleStatus,
-  onPingDevice,
+  onEditDevice,
   onRemoveDevice,
+  onOpenMobileMenu,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [copiedIp, setCopiedIp] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,21 +53,32 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
     };
   }, [menuOpen]);
 
-  const handleCopyIp = async () => {
-    try {
-      await navigator.clipboard.writeText(device.ip);
-    } catch {
-      // Clipboard API may be unavailable in restricted sandboxes
-    }
-    setCopiedIp(true);
-    setTimeout(() => {
-      setCopiedIp(false);
-      setMenuOpen(false);
-    }, 650);
-  };
-
   const isOnline = device.status === 'online';
   const isMobile = variant === 'mobile';
+  const needsPairing = isOnline && !device.paired;
+
+  const handlePrimaryAction = () => {
+    if (!isOnline || isConnecting) return;
+    if (needsPairing) {
+      onStartPair(device);
+    } else {
+      onEnterDesktop(device);
+    }
+  };
+
+  const handleMoreClick = () => {
+    if (isMobile && onOpenMobileMenu) {
+      onOpenMobileMenu(device);
+      return;
+    }
+    setMenuOpen((prev) => !prev);
+  };
+
+  const primaryLabel = needsPairing
+    ? '首次连接'
+    : isConnecting
+      ? '连接中…'
+      : '进入桌面';
 
   return (
     <article
@@ -93,9 +103,9 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
           <button
             type="button"
             aria-label={`更多操作：${device.name}`}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-haspopup={isMobile ? 'dialog' : 'menu'}
+            aria-expanded={!isMobile ? menuOpen : undefined}
+            onClick={handleMoreClick}
             className={`inline-flex items-center justify-center rounded-md text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3B82F6] dark:text-[#8B949E] dark:hover:bg-[#21262D] dark:hover:text-[#F0F6FC] cursor-pointer ${
               isMobile ? 'h-8 w-8 -mr-1 -mt-1' : 'h-7 w-7 -mr-1 -mt-0.5'
             }`}
@@ -107,52 +117,37 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
             )}
           </button>
 
-          {menuOpen && (
+          {!isMobile && menuOpen && (
             <div
               role="menu"
               aria-label={`${device.name} 操作菜单`}
-              className="absolute right-0 top-full mt-1.5 w-44 rounded-lg border border-[#E2E8F0] bg-white py-1 shadow-lg dark:border-[#30363D] dark:bg-[#1C2128] dark:shadow-black/50 z-30"
+              className="absolute right-0 top-full mt-1.5 w-36 rounded-lg border border-[#E2E8F0] bg-white py-1 shadow-lg dark:border-[#30363D] dark:bg-[#1C2128] dark:shadow-black/50 z-30"
             >
               <button
                 type="button"
                 role="menuitem"
-                onClick={handleCopyIp}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onEditDevice(device);
+                }}
                 className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-[#334155] hover:bg-[#F1F5F9] dark:text-[#E6EDF3] dark:hover:bg-[#262C36] cursor-pointer"
               >
-                {copiedIp ? (
-                  <Check className="h-3.5 w-3.5 text-[#22C55E]" aria-hidden="true" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5 text-[#64748B] dark:text-[#8B949E]" aria-hidden="true" />
-                )}
-                <span>{copiedIp ? '已复制 IP' : '复制 IP 地址'}</span>
+                <Pencil className="h-3.5 w-3.5 text-[#64748B] dark:text-[#8B949E]" aria-hidden="true" />
+                <span>编辑</span>
               </button>
-
-              {isOnline && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    onPingDevice(device.id);
-                    setMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-[#334155] hover:bg-[#F1F5F9] dark:text-[#E6EDF3] dark:hover:bg-[#262C36] cursor-pointer"
-                >
-                  <RefreshCw className="h-3.5 w-3.5 text-[#64748B] dark:text-[#8B949E]" aria-hidden="true" />
-                  <span>重新检测延迟</span>
-                </button>
-              )}
 
               <button
                 type="button"
                 role="menuitem"
+                disabled={!isOnline}
                 onClick={() => {
-                  onToggleStatus(device.id);
                   setMenuOpen(false);
+                  onDisconnect(device);
                 }}
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-[#334155] hover:bg-[#F1F5F9] dark:text-[#E6EDF3] dark:hover:bg-[#262C36] cursor-pointer"
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-[#334155] hover:bg-[#F1F5F9] disabled:opacity-45 disabled:cursor-not-allowed dark:text-[#E6EDF3] dark:hover:bg-[#262C36] cursor-pointer"
               >
-                <Power className="h-3.5 w-3.5 text-[#64748B] dark:text-[#8B949E]" aria-hidden="true" />
-                <span>{isOnline ? '模拟设备离线' : '模拟设备上线'}</span>
+                <Unplug className="h-3.5 w-3.5 text-[#64748B] dark:text-[#8B949E]" aria-hidden="true" />
+                <span>断开连接</span>
               </button>
 
               <div className="my-1 h-px bg-[#E2E8F0] dark:bg-[#30363D]" />
@@ -161,13 +156,13 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  onRemoveDevice(device.id);
                   setMenuOpen(false);
+                  onRemoveDevice(device.id);
                 }}
                 className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-[#DC2626] hover:bg-[#FEF2F2] dark:text-[#F87171] dark:hover:bg-[#3B1D24]/60 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>移除电脑</span>
+                <span>删除</span>
               </button>
             </div>
           )}
@@ -189,7 +184,7 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
               }`}
             />
             <span className="font-medium text-[#16A34A] dark:text-[#22C55E]">
-              {device.connected ? '已连接' : '在线'}
+              {!device.paired ? '待配对' : device.connected ? '已连接' : '在线'}
             </span>
             <span aria-hidden="true" className="text-[#94A3B8] dark:text-[#64748B]">
               ·
@@ -227,18 +222,14 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
             <button
               type="button"
               disabled={isConnecting}
-              onClick={() => onEnterDesktop(device)}
-              aria-label={`进入桌面：${device.name}`}
-              className="flex h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] text-[15px] font-medium text-white transition-all duration-150 hover:bg-[#1D4ED8] active:scale-[0.99] disabled:opacity-75 dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] cursor-pointer whitespace-nowrap"
+              onClick={handlePrimaryAction}
+              aria-label={`${primaryLabel}：${device.name}`}
+              className="flex h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] text-[15px] font-medium text-white transition-all duration-150 hover:bg-[#1D4ED8] active:scale-[0.99] disabled:opacity-80 dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] cursor-pointer whitespace-nowrap"
             >
-              {isConnecting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>正在连接...</span>
-                </>
-              ) : (
-                <span>{device.connected ? '回到桌面' : '进入桌面'}</span>
+              {isConnecting && (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               )}
+              <span>{primaryLabel}</span>
             </button>
           ) : (
             <button
@@ -258,18 +249,14 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
               <button
                 type="button"
                 disabled={isConnecting}
-                onClick={() => onEnterDesktop(device)}
-                aria-label={`进入桌面：${device.name}`}
-                className="flex h-[38px] items-center justify-center gap-1.5 rounded-[7px] bg-[#2563EB] px-3 text-[13px] font-medium text-white transition-all duration-150 hover:bg-[#1D4ED8] active:scale-[0.99] disabled:opacity-75 dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] cursor-pointer whitespace-nowrap"
+                onClick={handlePrimaryAction}
+                aria-label={`${primaryLabel}：${device.name}`}
+                className="flex h-[38px] items-center justify-center gap-1.5 rounded-[7px] bg-[#2563EB] px-3 text-[13px] font-medium text-white transition-all duration-150 hover:bg-[#1D4ED8] active:scale-[0.99] disabled:opacity-80 dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] cursor-pointer whitespace-nowrap"
               >
-                {isConnecting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    <span>连接中...</span>
-                  </>
-                ) : (
-                  <span>{device.connected ? '回到桌面' : '进入桌面'}</span>
+                {isConnecting && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 )}
+                <span>{primaryLabel}</span>
               </button>
 
               <button

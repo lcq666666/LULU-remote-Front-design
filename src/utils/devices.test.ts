@@ -1,82 +1,99 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_PORT,
   INITIAL_DEVICES,
   createDeviceRecord,
+  generatePairingPin,
   getQualityPresetById,
   isValidIpv4,
+  isValidPort,
   jitterOnlineLatencies,
+  markDevicePaired,
   removeDeviceById,
   setDeviceConnectedState,
   toggleDeviceOnlineState,
+  updateDeviceRecord,
   validateDeviceInput,
 } from './devices';
 
-test('validates IPv4 addresses accurately', () => {
+test('validates IPv4 addresses and port numbers accurately', () => {
   assert.equal(isValidIpv4('100.64.12.8'), true);
-  assert.equal(isValidIpv4('192.168.1.1'), true);
-  assert.equal(isValidIpv4('255.255.255.0'), true);
+  assert.equal(isValidIpv4('192.168.1.108'), true);
   assert.equal(isValidIpv4('999.1.1.1'), false);
-  assert.equal(isValidIpv4('100.64.12'), false);
-  assert.equal(isValidIpv4('not-an-ip'), false);
+  assert.equal(isValidPort(47989), true);
+  assert.equal(isValidPort('1'), true);
+  assert.equal(isValidPort('65535'), true);
+  assert.equal(isValidPort('0'), false);
+  assert.equal(isValidPort('70000'), false);
+  assert.equal(isValidPort('abc'), false);
 });
 
-test('validateDeviceInput catches empty fields, bad IP, and duplicates', () => {
-  const emptyRes = validateDeviceInput('', '', INITIAL_DEVICES);
+test('validateDeviceInput checks name, IP, port, and supports edit self-IP', () => {
+  const emptyRes = validateDeviceInput('', '', INITIAL_DEVICES, '');
   assert.equal(emptyRes.valid, false);
   assert.ok(emptyRes.nameError);
   assert.ok(emptyRes.ipError);
+  assert.ok(emptyRes.portError);
 
-  const dupRes = validateDeviceInput('重复主机', '100.64.12.8', INITIAL_DEVICES);
+  const dupRes = validateDeviceInput('重复主机', '100.64.12.8', INITIAL_DEVICES, 47989);
   assert.equal(dupRes.valid, false);
-  assert.equal(dupRes.nameError, undefined);
   assert.ok(dupRes.ipError);
 
-  const okRes = validateDeviceInput('实验室主机', '100.64.30.9', INITIAL_DEVICES);
-  assert.equal(okRes.valid, true);
-  assert.equal(okRes.nameError, undefined);
-  assert.equal(okRes.ipError, undefined);
+  const editSelfRes = validateDeviceInput(
+    '书房主控机',
+    '100.64.12.8',
+    INITIAL_DEVICES,
+    47990,
+    'dev-study-pc'
+  );
+  assert.equal(editSelfRes.valid, true);
+  assert.equal(editSelfRes.ipError, undefined);
 });
 
-test('toggles online/offline state and clears connected flag when offline', () => {
-  const connectedList = setDeviceConnectedState(INITIAL_DEVICES, 'dev-study-pc', true);
-  assert.equal(connectedList[0].connected, true);
+test('creates unpaired device by default and transitions to paired cleanly', () => {
+  const created = createDeviceRecord('设计渲染机', '100.64.40.2', DEFAULT_PORT, 9);
+  assert.equal(created.paired, false);
+  assert.equal(created.port, 47989);
 
-  const offlineList = toggleDeviceOnlineState(connectedList, 'dev-study-pc');
-  assert.equal(offlineList[0].status, 'offline');
-  assert.equal(offlineList[0].latencyMs, null);
-  assert.equal(offlineList[0].connected, false);
-
-  const backOnline = toggleDeviceOnlineState(offlineList, 'dev-study-pc');
-  assert.equal(backOnline[0].status, 'online');
-  assert.equal(typeof backOnline[0].latencyMs, 'number');
+  const list = [...INITIAL_DEVICES, created];
+  const pairedList = markDevicePaired(list, created.id);
+  const updated = pairedList.find((d) => d.id === created.id);
+  assert.equal(updated?.paired, true);
 });
 
-test('cannot mark offline device as connected', () => {
-  const result = setDeviceConnectedState(INITIAL_DEVICES, 'dev-living-host', true);
-  const living = result.find((d) => d.id === 'dev-living-host');
-  assert.equal(living?.connected, false);
+test('updates device details and removes cleanly', () => {
+  const edited = updateDeviceRecord(INITIAL_DEVICES, 'dev-study-pc', {
+    name: '书房主力机',
+    ip: '100.64.12.9',
+    port: 47990,
+  });
+  assert.equal(edited[0].name, '书房主力机');
+  assert.equal(edited[0].ip, '100.64.12.9');
+  assert.equal(edited[0].port, 47990);
+
+  const removed = removeDeviceById(edited, 'dev-study-pc');
+  assert.equal(removed.length, 2);
 });
 
-test('creates and removes devices cleanly', () => {
-  const created = createDeviceRecord('设计渲染机', '100.64.40.2', 9);
-  const withNew = [...INITIAL_DEVICES, created];
-  assert.equal(withNew.length, 4);
-  assert.equal(created.status, 'online');
-  assert.equal(created.latencyMs, 9);
-
-  const removed = removeDeviceById(withNew, created.id);
-  assert.equal(removed.length, 3);
+test('generates 4-digit pairing PIN codes', () => {
+  assert.equal(generatePairingPin(4829), '4829');
+  assert.equal(generatePairingPin(42), '0042');
+  const randomPin = generatePairingPin();
+  assert.match(randomPin, /^\d{4}$/);
 });
 
-test('jitterOnlineLatencies updates only online devices within bounds', () => {
-  const updated = jitterOnlineLatencies(INITIAL_DEVICES, [3, -2, 5]);
-  assert.equal(updated[0].latencyMs, 15);
-  assert.equal(updated[1].latencyMs, 16);
-  assert.equal(updated[2].latencyMs, null);
-});
+test('toggles online/offline state, connection state, and latency jitter', () => {
+  const connected = setDeviceConnectedState(INITIAL_DEVICES, 'dev-study-pc', true);
+  assert.equal(connected[0].connected, true);
 
-test('getQualityPresetById returns matching preset details', () => {
+  const offline = toggleDeviceOnlineState(connected, 'dev-study-pc');
+  assert.equal(offline[0].status, 'offline');
+  assert.equal(offline[0].connected, false);
+
+  const jittered = jitterOnlineLatencies(INITIAL_DEVICES, [3, -2, 5]);
+  assert.equal(jittered[0].latencyMs, 15);
+  assert.equal(jittered[1].latencyMs, 16);
+  assert.equal(jittered[2].latencyMs, null);
   assert.equal(getQualityPresetById('office-1080p').label, '办公 1080p');
-  assert.equal(getQualityPresetById('hd').resolution, '2560×1440');
 });

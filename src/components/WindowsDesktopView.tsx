@@ -2,12 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
-  Copy,
   Minus,
   Monitor,
   Moon,
   Plus,
-  RotateCcw,
   Settings,
   Share2,
   Square,
@@ -16,14 +14,19 @@ import {
 } from 'lucide-react';
 import type {
   DesktopNavTab,
+  DiagnosticCheckItem,
   FrameRateOption,
   QualityPresetId,
   RemoteDevice,
   ThemeMode,
+  ToastTone,
 } from '../types';
 import { FRAME_RATE_OPTIONS, QUALITY_PRESETS } from '../utils/devices';
+import { ConnectionSettingsView } from './ConnectionSettingsView';
 import { DeviceCard } from './DeviceCard';
+import { EmptyDeviceState } from './EmptyDeviceState';
 import { LuluLogo } from './LuluLogo';
+import { ShareHostView } from './ShareHostView';
 
 interface WindowsDesktopViewProps {
   devices: RemoteDevice[];
@@ -36,13 +39,22 @@ interface WindowsDesktopViewProps {
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
   connectingId: string | null;
+  hostServiceEnabled: boolean;
+  onToggleHostService: () => void;
+  autoStartTray: boolean;
+  onToggleAutoStartTray: () => void;
+  pairingAlertEnabled: boolean;
+  onTogglePairingAlert: () => void;
+  diagnostics: DiagnosticCheckItem[];
+  isCheckingDiagnostics: boolean;
+  onRecheckDiagnostics: () => void;
   onOpenAddModal: () => void;
+  onEditDevice: (device: RemoteDevice) => void;
   onEnterDesktop: (device: RemoteDevice) => void;
+  onStartPair: (device: RemoteDevice) => void;
   onDisconnect: (device: RemoteDevice) => void;
-  onToggleStatus: (deviceId: string) => void;
-  onPingDevice: (deviceId: string) => void;
   onRemoveDevice: (deviceId: string) => void;
-  onRestoreDemoDevices: () => void;
+  onNotify: (text: string, tone?: ToastTone) => void;
 }
 
 export const WindowsDesktopView: React.FC<WindowsDesktopViewProps> = ({
@@ -56,19 +68,24 @@ export const WindowsDesktopView: React.FC<WindowsDesktopViewProps> = ({
   theme,
   onThemeChange,
   connectingId,
+  hostServiceEnabled,
+  onToggleHostService,
+  autoStartTray,
+  onToggleAutoStartTray,
+  pairingAlertEnabled,
+  onTogglePairingAlert,
+  diagnostics,
+  isCheckingDiagnostics,
+  onRecheckDiagnostics,
   onOpenAddModal,
+  onEditDevice,
   onEnterDesktop,
+  onStartPair,
   onDisconnect,
-  onToggleStatus,
-  onPingDevice,
   onRemoveDevice,
-  onRestoreDemoDevices,
+  onNotify,
 }) => {
   const [fpsDropdownOpen, setFpsDropdownOpen] = useState(false);
-  const [windowNotice, setWindowNotice] = useState<string | null>(null);
-  const [allowIncoming, setAllowIncoming] = useState(true);
-  const [hardwareDecode, setHardwareDecode] = useState(true);
-  const [copiedLocalIp, setCopiedLocalIp] = useState(false);
   const fpsDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -92,23 +109,6 @@ export const WindowsDesktopView: React.FC<WindowsDesktopViewProps> = ({
     };
   }, [fpsDropdownOpen]);
 
-  const showBriefNotice = (message: string) => {
-    setWindowNotice(message);
-    window.setTimeout(() => {
-      setWindowNotice((current) => (current === message ? null : current));
-    }, 1800);
-  };
-
-  const handleCopyLocalIp = async () => {
-    try {
-      await navigator.clipboard.writeText('100.64.8.12');
-    } catch {
-      // Ignore clipboard restriction
-    }
-    setCopiedLocalIp(true);
-    window.setTimeout(() => setCopiedLocalIp(false), 1200);
-  };
-
   return (
     <div className="flex flex-1 min-h-0 flex-col overflow-hidden bg-[#F6F8FA] text-[#0F172A] dark:bg-[#0D1117] dark:text-[#E6EDF3]">
       {/* Windows Minimal Titlebar */}
@@ -121,15 +121,10 @@ export const WindowsDesktopView: React.FC<WindowsDesktopViewProps> = ({
         </div>
 
         <div className="flex items-center">
-          {windowNotice && (
-            <span className="mr-3 text-[11px] text-[#64748B] dark:text-[#8B949E]">
-              {windowNotice}
-            </span>
-          )}
           <button
             type="button"
             aria-label="最小化窗口"
-            onClick={() => showBriefNotice('已最小化至系统托盘（原型演示）')}
+            onClick={() => onNotify('已最小化至系统托盘（原型演示）', 'info')}
             className="flex h-[32px] w-[40px] items-center justify-center rounded-sm text-[#64748B] transition-colors hover:bg-[#E2E8F0]/70 hover:text-[#0F172A] dark:text-[#8B949E] dark:hover:bg-[#1C222D] dark:hover:text-[#F0F6FC] cursor-pointer"
           >
             <Minus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -137,7 +132,7 @@ export const WindowsDesktopView: React.FC<WindowsDesktopViewProps> = ({
           <button
             type="button"
             aria-label="最大化窗口"
-            onClick={() => showBriefNotice('已切换窗口全屏比例（原型演示）')}
+            onClick={() => onNotify('窗口已适应当前预览视口', 'info')}
             className="flex h-[32px] w-[40px] items-center justify-center rounded-sm text-[#64748B] transition-colors hover:bg-[#E2E8F0]/70 hover:text-[#0F172A] dark:text-[#8B949E] dark:hover:bg-[#1C222D] dark:hover:text-[#F0F6FC] cursor-pointer"
           >
             <Square className="h-3 w-3" aria-hidden="true" />
@@ -145,7 +140,7 @@ export const WindowsDesktopView: React.FC<WindowsDesktopViewProps> = ({
           <button
             type="button"
             aria-label="关闭窗口"
-            onClick={() => showBriefNotice('窗口保持在预览模式中')}
+            onClick={() => onNotify('应用保持在后台托盘运行', 'info')}
             className="flex h-[32px] w-[40px] items-center justify-center rounded-sm text-[#64748B] transition-colors hover:bg-[#E81123] hover:text-white dark:text-[#8B949E] dark:hover:bg-[#E81123] dark:hover:text-white cursor-pointer"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -356,7 +351,7 @@ export const WindowsDesktopView: React.FC<WindowsDesktopViewProps> = ({
                   </div>
                 </div>
 
-                {/* 2-Column Responsive Device Cards Grid */}
+                {/* 2-Column Responsive Device Cards Grid or Empty State */}
                 {devices.length > 0 ? (
                   <div
                     data-testid="desktop-device-grid"
@@ -369,211 +364,47 @@ export const WindowsDesktopView: React.FC<WindowsDesktopViewProps> = ({
                         variant="desktop"
                         isConnecting={connectingId === device.id}
                         onEnterDesktop={onEnterDesktop}
+                        onStartPair={onStartPair}
                         onDisconnect={onDisconnect}
-                        onToggleStatus={onToggleStatus}
-                        onPingDevice={onPingDevice}
+                        onEditDevice={onEditDevice}
                         onRemoveDevice={onRemoveDevice}
                       />
                     ))}
                   </div>
                 ) : (
-                  <div className="max-w-[520px] rounded-[10px] border border-[#E2E8F0] bg-white p-8 text-center dark:border-[#30363D] dark:bg-[#161B22]">
-                    <p className="text-[15px] font-medium text-[#0F172A] dark:text-[#F0F6FC]">
-                      暂无已保存的电脑
-                    </p>
-                    <p className="mt-1 text-[13px] text-[#64748B] dark:text-[#8B949E]">
-                      点击右上角添加远程主机，或恢复默认示例设备。
-                    </p>
-                    <div className="mt-4 flex items-center justify-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={onOpenAddModal}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 text-[13px] font-medium text-white hover:bg-[#1D4ED8] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>添加电脑</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onRestoreDemoDevices}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#CBD5E1] px-3.5 text-[13px] font-medium text-[#334155] hover:bg-[#F1F5F9] dark:border-[#30363D] dark:text-[#C9D1D9] dark:hover:bg-[#21262D] cursor-pointer"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>恢复默认设备</span>
-                      </button>
-                    </div>
-                  </div>
+                  <EmptyDeviceState
+                    variant="desktop"
+                    onAddFirstDevice={onOpenAddModal}
+                  />
                 )}
               </>
             )}
 
             {activeTab === 'share' && (
-              <div className="max-w-[600px]">
-                <h1 className="text-[22px] font-semibold tracking-tight text-[#0F172A] dark:text-[#F0F6FC]">
-                  让别人连接我
-                </h1>
-                <p className="mt-1.5 text-[13px] text-[#64748B] dark:text-[#8B949E]">
-                  分享本机组网地址，供受信任设备直接发起远程桌面连接。
-                </p>
-
-                <div className="mt-6 rounded-[10px] border border-[#E2E8F0] bg-white p-5 dark:border-[#30363D] dark:bg-[#161B22]">
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <p className="text-[13px] text-[#64748B] dark:text-[#8B949E]">
-                        本机识别地址
-                      </p>
-                      <p className="mt-1 font-mono tabular-nums text-[20px] font-medium text-[#0F172A] dark:text-[#F0F6FC]">
-                        100.64.8.12
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleCopyLocalIp}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#CBD5E1] px-3.5 text-[13px] font-medium text-[#334155] hover:bg-[#F1F5F9] dark:border-[#30363D] dark:text-[#E6EDF3] dark:hover:bg-[#21262D] cursor-pointer whitespace-nowrap"
-                    >
-                      {copiedLocalIp ? (
-                        <Check className="h-3.5 w-3.5 text-[#22C55E]" aria-hidden="true" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      <span>{copiedLocalIp ? '已复制' : '复制地址'}</span>
-                    </button>
-                  </div>
-
-                  <div className="mt-5 flex items-center justify-between border-t border-[#E2E8F0] pt-4 dark:border-[#21262D]">
-                    <div>
-                      <p className="text-[14px] font-medium text-[#0F172A] dark:text-[#F0F6FC]">
-                        允许远程接入
-                      </p>
-                      <p className="mt-0.5 text-[12px] text-[#64748B] dark:text-[#8B949E]">
-                        关闭后将拒绝来自外部的新建远程会话请求
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={allowIncoming}
-                      aria-label="允许远程接入"
-                      onClick={() => setAllowIncoming((v) => !v)}
-                      className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer ${
-                        allowIncoming
-                          ? 'bg-[#2563EB] dark:bg-[#3B82F6]'
-                          : 'bg-[#CBD5E1] dark:bg-[#30363D]'
-                      }`}
-                    >
-                      <span
-                        className={`block h-4.5 w-4.5 rounded-full bg-white transition-transform ${
-                          allowIncoming ? 'translate-x-5.5' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ShareHostView
+                serviceEnabled={hostServiceEnabled}
+                onToggleService={onToggleHostService}
+                autoStartTray={autoStartTray}
+                onToggleAutoStartTray={onToggleAutoStartTray}
+                pairingAlertEnabled={pairingAlertEnabled}
+                onTogglePairingAlert={onTogglePairingAlert}
+                onNotify={onNotify}
+              />
             )}
 
             {activeTab === 'settings' && (
-              <div className="max-w-[600px]">
-                <h1 className="text-[22px] font-semibold tracking-tight text-[#0F172A] dark:text-[#F0F6FC]">
-                  连接设置
-                </h1>
-                <p className="mt-1.5 text-[13px] text-[#64748B] dark:text-[#8B949E]">
-                  调整默认串流画质、硬件解码及客户端外观。
-                </p>
-
-                <div className="mt-6 divide-y divide-[#E2E8F0] rounded-[10px] border border-[#E2E8F0] bg-white dark:divide-[#21262D] dark:border-[#30363D] dark:bg-[#161B22]">
-                  <div className="flex items-center justify-between gap-4 p-4">
-                    <div>
-                      <p className="text-[14px] font-medium text-[#0F172A] dark:text-[#F0F6FC]">
-                        默认画质预设
-                      </p>
-                      <p className="text-[12px] text-[#64748B] dark:text-[#8B949E]">
-                        与「连接电脑」首页预设实时同步
-                      </p>
-                    </div>
-                    <div className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 dark:border-[#30363D] dark:bg-[#0D1117]">
-                      {QUALITY_PRESETS.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => onQualityPresetChange(p.id)}
-                          className={`h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                            qualityPreset === p.id
-                              ? 'bg-[#2563EB] text-white dark:bg-[#2E4268] dark:text-[#F0F6FC]'
-                              : 'text-[#64748B] dark:text-[#8B949E]'
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-4 p-4">
-                    <div>
-                      <p className="text-[14px] font-medium text-[#0F172A] dark:text-[#F0F6FC]">
-                        硬件加速解码
-                      </p>
-                      <p className="text-[12px] text-[#64748B] dark:text-[#8B949E]">
-                        优先使用 GPU 解码 H.265 / AV1 视频流以降低延迟
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={hardwareDecode}
-                      aria-label="硬件加速解码"
-                      onClick={() => setHardwareDecode((v) => !v)}
-                      className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer ${
-                        hardwareDecode
-                          ? 'bg-[#2563EB] dark:bg-[#3B82F6]'
-                          : 'bg-[#CBD5E1] dark:bg-[#30363D]'
-                      }`}
-                    >
-                      <span
-                        className={`block h-4.5 w-4.5 rounded-full bg-white transition-transform ${
-                          hardwareDecode ? 'translate-x-5.5' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-4 p-4">
-                    <div>
-                      <p className="text-[14px] font-medium text-[#0F172A] dark:text-[#F0F6FC]">
-                        界面外观
-                      </p>
-                      <p className="text-[12px] text-[#64748B] dark:text-[#8B949E]">
-                        在深色与浅色主题之间切换
-                      </p>
-                    </div>
-                    <div className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 dark:border-[#30363D] dark:bg-[#0D1117]">
-                      <button
-                        type="button"
-                        onClick={() => onThemeChange('dark')}
-                        className={`h-7 rounded-md px-3 text-[12px] font-medium cursor-pointer ${
-                          theme === 'dark'
-                            ? 'bg-[#2E4268] text-[#F0F6FC]'
-                            : 'text-[#64748B]'
-                        }`}
-                      >
-                        深色
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onThemeChange('light')}
-                        className={`h-7 rounded-md px-3 text-[12px] font-medium cursor-pointer ${
-                          theme === 'light'
-                            ? 'bg-[#2563EB] text-white'
-                            : 'text-[#8B949E]'
-                        }`}
-                      >
-                        浅色
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <ConnectionSettingsView
+                variant="desktop"
+                diagnostics={diagnostics}
+                isCheckingDiagnostics={isCheckingDiagnostics}
+                onRecheckDiagnostics={onRecheckDiagnostics}
+                qualityPreset={qualityPreset}
+                onQualityPresetChange={onQualityPresetChange}
+                fps={fps}
+                onFpsChange={onFpsChange}
+                theme={theme}
+                onThemeChange={onThemeChange}
+              />
             )}
           </div>
         </main>
